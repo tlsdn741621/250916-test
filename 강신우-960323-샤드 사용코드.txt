@@ -1,0 +1,120 @@
+mkdir c:\db_ksw\data\config0-0
+mkdir c:\db_ksw\data\config0-1
+mkdir c:\db_ksw\data\config0-2
+
+mongod --configsvr --replSet config0 --port 27018 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/config0-0
+mongod --configsvr --replSet config0 --port 27019 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/config0-1
+mongod --configsvr --replSet config0 --port 27020 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/config0-2
+
+mongosh --port 27018
+
+rs.initiate(
+{
+_id : "config0",
+configsvr:true,
+members: [
+{_id:0, host:"localhost:27018"},
+{_id:1, host:"localhost:27019"},
+{_id:2, host:"localhost:27020"}
+]
+}
+)
+
+mkdir c:\db_ksw\data\shard0-0
+mkdir c:\db_ksw\data\shard0-1
+mkdir c:\db_ksw\data\shard0-2
+
+mongod --shardsvr --replSet shard0 --port 27021 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/shard0-0 
+mongod --shardsvr --replSet shard0 --port 27022 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/shard0-1
+mongod --shardsvr --replSet shard0 --port 27023 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/shard0-2
+
+mongosh --port 27021
+
+rs.initiate(
+{
+_id : "shard0",
+members: [
+{_id:0, host:"localhost:27021"},
+{_id:1, host:"localhost:27022"},
+{_id:2, host:"localhost:27023",arbiterOnly: true}
+]
+}
+)
+
+mkdir c:\db_ksw\data\shard1-0
+mkdir c:\db_ksw\data\shard1-1
+mkdir c:\db_ksw\data\shard1-2
+
+mongod --shardsvr --replSet shard1 --port 27031 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/shard1-0
+mongod --shardsvr --replSet shard1 --port 27032 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/shard1-1
+mongod --shardsvr --replSet shard1 --port 27033 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/shard1-2
+
+mongosh --port 27031
+
+rs.initiate(
+{
+_id : "shard1",
+members: [
+{_id:0, host:"localhost:27031"},
+{_id:1, host:"localhost:27032"},
+{_id:2, host:"localhost:27033",arbiterOnly: true}
+]
+}
+)
+
+mkdir c:\db_ksw\data\shard2-0
+mkdir c:\db_ksw\data\shard2-1
+mkdir c:\db_ksw\data\shard2-2
+
+mongod --shardsvr --replSet shard2 --port 27041 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/shard2-0
+mongod --shardsvr --replSet shard2 --port 27042 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/shard2-1
+mongod --shardsvr --replSet shard2 --port 27043 --bind_ip 0.0.0.0 --dbpath /db_ksw/data/shard2-2
+
+mongosh --port 27041
+
+rs.initiate(
+{
+_id : "shard2",
+members: [
+{_id:0, host:"localhost:27041"},
+{_id:1, host:"localhost:27042"},
+{_id:2, host:"localhost:27043",arbiterOnly: true}
+]
+}
+)
+
+mongos --configdb config0/localhost:27018 --port 20000
+
+mongosh --port 20000
+
+use admin
+
+db.adminCommand({
+  setDefaultRWConcern: 1,
+  defaultWriteConcern: { w: "majority" }
+})
+
+sh.addShard("shard0/localhost:27021")
+sh.addShard("shard1/localhost:27031")
+sh.addShard("shard2/localhost:27041")
+
+use config
+
+db.shards.find()
+
+sh.enableSharding("test2345")
+db.test.createIndex({x:1})
+
+use admin
+
+sh.shardCollection("test2345.test",{
+x:"hashed"
+})
+
+use test2345
+
+for(var i = 1; i<12001; i++){
+db.test.insertOne({x:i,ename:i,sal:100})
+}
+
+db.test.getShardDistribution()
